@@ -43,7 +43,8 @@ class Outcome:
     def __post_init__(self):
         if type(self.passed) is not bool or type(self.discarded) is not bool:
             raise TypeError("Explicit verification and discard receipts required")
-        if self.passed and (self.discarded or not self.checkpoint):
+        if self.passed and (self.discarded or not isinstance(self.checkpoint, str)
+                            or not self.checkpoint.strip()):
             raise ValueError("A pass needs a retained checkpoint")
         if not self.passed and self.checkpoint is not None:
             raise ValueError("Cannot checkpoint a rejection")
@@ -62,9 +63,12 @@ class Engine:
             raise ValueError("Unknown routing policy")
         if (policy == "first") != (router is None):
             raise ValueError("Stage and local policies need a conversation router")
-        if classifier is not None and (policy != "local" or getattr(
-                getattr(router, "runner", None), "classifier_mode", False)):
-            raise ValueError("Only one classifier may select a solver")
+        if classifier is not None:
+            mode = getattr(getattr(router, "runner", None), "classifier_mode", None)
+            if policy != "local" or mode or getattr(router, "has_classifier", False):
+                raise ValueError("Only one classifier may select a solver")
+            if not callable(classifier):
+                raise TypeError("Expected a classifier callback")
         if not isinstance(floor_mib, int) or floor_mib < 0:
             raise ValueError("Invalid free memory floor")
         self.policy, self.router, self.classifier = policy, router, classifier

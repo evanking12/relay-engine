@@ -1,6 +1,7 @@
 """Optional Stage runner. Create one instance per conversation."""
 from importlib.metadata import version
 from pathlib import Path
+import tomllib
 from uuid import uuid4
 
 from .core import Proposal
@@ -13,7 +14,11 @@ class Stage:
 
         if version("nemo-switchyard") != "0.5.0":
             raise RuntimeError("This adapter targets nemo-switchyard 0.5.0")
-        self.runner = Runner.load(config or Path(__file__).with_name("stage.toml"))
+        path = Path(config) if config is not None else Path(__file__).with_name("stage.toml")
+        with path.open("rb") as stream:
+            routes = tomllib.load(stream)["routes"]
+        self.has_classifier = any("classifier" in route for route in routes.values())
+        self.runner = Runner.load(path)
         if not {"q", "m"}.issubset(self.runner.targets):
             raise ValueError("Required solver targets are missing")
         self.session = str(uuid4())

@@ -1,4 +1,6 @@
 import importlib.util
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -84,6 +86,33 @@ class Tests(unittest.TestCase):
         resumed.resume()
         self.assertEqual(resumed.status()[0]["state"], "verified")
 
+    def test_crash_after_write(self):
+        # Abrupt process exit skips the exception handler and connection close.
+        child = """
+import os, sys
+from pathlib import Path
+from relay_engine import Engine, Hardware
+db = Path(sys.argv[1])
+e = Engine(db)
+e.submit("a", "edit")
+def interrupted(*args):
+    db.with_suffix(".candidate").write_text("new data")
+    os._exit(42)
+e.run("a", "edit", hardware=lambda: Hardware("q", 900, 0), execute=interrupted)
+"""
+        result = subprocess.run([sys.executable, "-c", child, str(self.path)], timeout=10)
+        self.assertEqual(result.returncode, 42)
+        q = self.engine()
+        self.assertEqual(q.status()[0]["state"], "running")
+        q.recover()
+        self.assertTrue(q.paused)
+        self.assertEqual(q.status()[0]["state"], "unknown")
+        self.assertFalse(q.submit("a", "edit"))
+        self.assertEqual(self.path.with_suffix(".candidate").read_text(), "new data")
+        q.reconcile("a", Outcome(True, False, "recovered-checkpoint"))
+        q.resume()
+        self.assertEqual(q.status()[0]["state"], "verified")
+
     def test_block_second_owner(self):
         q = self.engine()
         q.submit("a", "1")
@@ -125,6 +154,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(q.explain("a")[2]["reason"], "avoid_unavailable_transfer")
 
     def test_callback_only_on_ambiguity(self):
+        with self.assertRaises(TypeError):
+            self.engine(policy="local", router=Router(), classifier="m")
         q = self.engine(
             policy="local",
             router=Router("dimensions"),
@@ -191,6 +222,8 @@ class Tests(unittest.TestCase):
             (True, True, "x"),
             (False, True, "x"),
             (True, False, None),
+            (True, False, " "),
+            (True, False, 1),
             (1, False, "x"),
         ]:
             with self.assertRaises((ValueError, TypeError)):
@@ -229,6 +262,15 @@ class NativeTests(unittest.TestCase):
                 stage.observe("run_tests", True)
                 self.assertEqual(stage.decide("two").source, "dimensions")
                 self.assertEqual(len(calls), 1)
+
+    def test_only_one_classifier(self):
+        from relay_engine.decisions import decision_stage
+
+        with decision_stage(lambda *_: self.fail()) as stage:
+            with self.assertRaisesRegex(ValueError, "Only one classifier"):
+                Engine(":memory:", policy="local", router=stage, classifier=lambda _: "q")
+        e = Engine(":memory:", policy="local", router=Stage(), classifier=lambda _: "q")
+        e.close()
 
     def test_invalid_classifier_fails_open(self):
         from relay_engine.decisions import decision_stage

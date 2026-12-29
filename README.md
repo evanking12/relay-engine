@@ -87,6 +87,8 @@ with decision_stage(score, cutoff=0.60) as router:
 
 The callback receives the decision input, a question and descriptions in capable/efficient order. It returns two finite probabilities and the measured input token count. Stage requests a verdict on ambiguous histories and applies the cutoff. A probability above 0.60 selects the capable tier in this example. Treat the cutoff as a parameter to validate on your own workload. The local retry rule can override the proposal on the final attempt. An optional external classifier may support Granite or another decision model. No weights are shipped.
 
+The native callback receives the message history as the decision input. A task-only scorer should decode the supplied JSON and select the latest user text block, skipping tool receipts. Keep the same preprocessing for calibration and deployment. To use a simpler task-only callback without a native decision client, pass `classifier=fn` to `Engine` with a plain `Stage()` and `policy="local"`. That callback can return `"q"`, `"m"` or `None` on a first-attempt `fall_open` decision. Choose only one of these two paths.
+
 The adapter uses a temporary authenticated loopback endpoint implementing the two-choice subset of the Decisions protocol. Use it in a trusted, proxy-free process. Disable fail-open fallback during validation to make errors visible. The host owns scorer lifetimes, resource limits and input privacy. A slow synchronous scorer can delay shutdown. Avoid running more than one routing policy per attempt.
 
 ## GPU evaluation
