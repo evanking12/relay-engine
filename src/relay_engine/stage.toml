@@ -1,0 +1,23 @@
+schema_version = 1
+
+# Only Runner.decide is used. The host supplies both inference backends.
+[llm_clients.host]
+format = "openai_chat"
+base_url = "http://127.0.0.1:1/v1"
+
+[targets.q]
+id = "qwen"
+llm_client = "host"
+
+[targets.m]
+id = "glimmer"
+llm_client = "host"
+
+[routes.local]
+id = "local"
+type = "stage_router"
+efficient_target = "q"
+capable_target = "m"
+picker = "efficient_first"
+confidence_threshold = 0.5
+hold_turns = 2

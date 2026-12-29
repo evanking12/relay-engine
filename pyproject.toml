@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "relay-execution-engine"
+version = "0.1.0"
+description = "A local execution queue with GPU admission, optional Switchyard routing and verified recovery"
+requires-python = ">=3.11"
+readme = "README.md"
+license = {file = "LICENSE"}
+dependencies = []
+
+[project.optional-dependencies]
+stage = ["nemo-switchyard==0.5.0"]
+
+[tool.setuptools.package-data]
+relay_engine = ["*.toml"]
